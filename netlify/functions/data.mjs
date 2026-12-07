@@ -6,7 +6,7 @@
 //
 // The password is sent in the "x-dashboard-password" header.
 // Set the passwords in Netlify: Site configuration > Environment variables
-//   EDIT_PASSWORD  (required)  lets people load data and change settings
+//   EDIT_PASSWORD  (required)  lets people load data and change settings (EDITOR_PASSWORD also works)
 //   VIEW_PASSWORD  (optional)  if set, people need it just to look
 // Data is kept in Netlify Blobs (a store named "quintile-dashboard").
 // =====================================================================
@@ -36,6 +36,8 @@ function env(name) {
   if (v == null) v = process.env[name];
   return String(v ?? "").trim();
 }
+// The edit password, also accepting the common "EDITOR_PASSWORD" spelling
+const editPw = () => env("EDIT_PASSWORD") || env("EDITOR_PASSWORD");
 // Names (never values) of the variables that look like passwords, for /api/data?check=1
 function passwordVarNames() {
   const names = new Set(Object.keys(process.env));
@@ -45,7 +47,7 @@ function passwordVarNames() {
 
 // Work out what this password is allowed to do: "edit", "view" or nothing (null)
 function roleFor(pw) {
-  const edit = env("EDIT_PASSWORD");
+  const edit = editPw();
   const view = env("VIEW_PASSWORD");
   if (edit && pw && same(pw, edit)) return "edit";
   if (view && pw && same(pw, view)) return "view";
@@ -62,8 +64,8 @@ export default async (req) => {
 
   // Setup check: shows which password settings this site can see (names only, never the values)
   if (req.method === "GET" && new URL(req.url).searchParams.has("check")) {
-    return json({ editPasswordSet: !!env("EDIT_PASSWORD"), viewPasswordSet: !!env("VIEW_PASSWORD"), variablesFound: passwordVarNames(),
-      hint: env("EDIT_PASSWORD") ? "EDIT_PASSWORD is set. Sign in with it." : "EDIT_PASSWORD is not reaching this function. Check the exact name, that its scope includes Functions and Production, then redeploy." });
+    return json({ editPasswordSet: !!editPw(), viewPasswordSet: !!env("VIEW_PASSWORD"), variablesFound: passwordVarNames(),
+      hint: editPw() ? "The edit password is set. Sign in with it." : "EDIT_PASSWORD is not reaching this function. Check the exact name, that its scope includes Functions and Production, then redeploy." });
   }
   const role = roleFor(pw);
 
@@ -76,11 +78,11 @@ export default async (req) => {
 
   if (req.method === "GET") {
     const data = await store.get(KEY, { type: "json" });
-    return json({ role, data: data ?? null, editConfigured: !!env("EDIT_PASSWORD") });
+    return json({ role, data: data ?? null, editConfigured: !!editPw() });
   }
 
   if (req.method === "PUT") {
-    if (!env("EDIT_PASSWORD")) return json({ error: "not_configured", message: "EDIT_PASSWORD is not set on Netlify" }, 500);
+    if (!editPw()) return json({ error: "not_configured", message: "EDIT_PASSWORD is not set on Netlify" }, 500);
     if (role !== "edit") {
       await sleep(800);
       return json({ error: "edit_password_required", message: "Edit password required" }, 403);
